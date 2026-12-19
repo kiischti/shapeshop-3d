@@ -4,13 +4,20 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing version tag to publish (e.g. v0.1)"
+        required: true
 
 permissions:
   contents: write
 
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -26,7 +33,7 @@ jobs:
             target/x86_64-apple-darwin/release/shapeshop3d
       - name: Make app
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           sh packaging/macos-bundle.sh dist/shapeshop3d "$VERSION" dist
       - uses: actions/upload-artifact@v4
         with:
@@ -43,7 +50,7 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          $v = "$env:GITHUB_REF_NAME".TrimStart("v")
+          $v = "$env:TAG".TrimStart("v")
           New-Item -ItemType Directory -Force dist/ShapeShop3D | Out-Null
           Copy-Item target/release/shapeshop3d.exe "dist/ShapeShop3D/ShapeShop 3D.exe"
           Copy-Item README.md, LICENSE dist/ShapeShop3D/
@@ -67,7 +74,7 @@ jobs:
         run: cargo build --release
       - name: Package
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           mkdir -p dist/ShapeShop3D
           cp target/release/shapeshop3d dist/ShapeShop3D/
           cp README.md LICENSE dist/ShapeShop3D/
@@ -79,7 +86,7 @@ jobs:
 
   release:
     needs: [macos, windows, linux]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -91,6 +98,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" files/* \
-            --title "ShapeShop 3D ${GITHUB_REF_NAME#v}" \
+          gh release create "$TAG" files/* \
+            --title "ShapeShop 3D ${TAG#v}" \
             --notes-file packaging/release-notes.md
