@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build (Apple Silicon and Intel)
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p dist
+          lipo -create -output dist/shapeshop3d \
+            target/aarch64-apple-darwin/release/shapeshop3d \
+            target/x86_64-apple-darwin/release/shapeshop3d
+      - name: Make app
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          sh packaging/macos-bundle.sh dist/shapeshop3d "$VERSION" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = "$env:GITHUB_REF_NAME".TrimStart("v")
+          New-Item -ItemType Directory -Force dist/ShapeShop3D | Out-Null
+          Copy-Item target/release/shapeshop3d.exe "dist/ShapeShop3D/ShapeShop 3D.exe"
+          Copy-Item README.md, LICENSE dist/ShapeShop3D/
+          Compress-Archive -Path dist/ShapeShop3D -DestinationPath "dist/ShapeShop3D-$v-Windows.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libgl1-mesa-dev libx11-dev libwayland-dev
+      - name: Build
+        run: cargo build --release
+      - name: Package
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist/ShapeShop3D
+          cp target/release/shapeshop3d dist/ShapeShop3D/
+          cp README.md LICENSE dist/ShapeShop3D/
+          tar -C dist -czf "dist/ShapeShop3D-$VERSION-Linux-x86_64.tar.gz" ShapeShop3D
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+
+  release:
+    needs: [macos, windows, linux]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/* \
+            --title "ShapeShop 3D ${GITHUB_REF_NAME#v}" \
+            --notes-file packaging/release-notes.md
