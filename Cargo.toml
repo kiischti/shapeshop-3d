@@ -2,6 +2,9 @@
 name = "shapeshop3d"
 version = "0.1.0"
 edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Offline classroom 3D design app"
+repository = "https://github.com/kiischti/shapeshop-3d"
 
 [[bin]]
 name = "shapeshop3d"

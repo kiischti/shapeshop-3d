@@ -38,3 +38,7 @@ cargo build --release
 ```
 
 Tested on macOS. The code is meant to run on Windows and Linux too, but they haven't been tested yet.
+
+## License
+
+ShapeShop 3D is free software under the [GNU General Public License v3.0 or later](LICENSE).
